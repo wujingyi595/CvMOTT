@@ -18,6 +18,7 @@
 
 import os
 import json
+from argparse import ArgumentParser
 
 # 存储每一帧的所有objects
 class frameObject():
@@ -58,7 +59,7 @@ def read_gt(gt_path, camera):
     lines = sorted(tmplines, key=lambda x: (x[1], x[0]))      # 按照frame排升序
     for i, line in enumerate(lines):
         attributes = line.split(",")
-        targetObject = GTTarget(i, int(attributes[0])-1, camera, attributes[1], attributes[2], attributes[3], int(attributes[2])+int(attributes[4]), int(attributes[3])+int(attributes[5]))
+        targetObject = GTTarget(i, int(attributes[0])-1, camera, attributes[1], attributes[2], attributes[3], int(float(attributes[2]))+int(float(attributes[4])), int(float(attributes[3]))+int(float(attributes[5])))
         sequence_gt_targets.append(targetObject)
 
     return sequence_gt_targets
@@ -173,17 +174,20 @@ def calAAS(frame_objects):
 
 if __name__ == "__main__":
     
-    parser == ArgumentParser()
-    parser.add_argument('--sequences_result', default="/root/mmtracking-master/json_resultfiles/Firstframe_initialized_bytetrack_autoassign_full_mdmt-private-half/", help="test file directory")
+    parser = ArgumentParser()
+    parser.add_argument('--sequences_result', default="../mydev/home/wjy/mdmt_result/MDMT/json_resultfiles/0204_CvMOTT_ds_deform_bytetrack_mdmt/", help="test file directory")
     args = parser.parse_args()
 
     sequences_result = os.listdir(args.sequences_result)
     sequences_result.sort()
+    print(sequences_result)
     if '.ipynb_checkpoints' in sequences_result:
         sequences_result.remove('.ipynb_checkpoints')
     
-    sequences_gt = os.listdir("./demo/eval/test/")
-    sequences_gt.remove('.ipynb_checkpoints')
+    sequences_gt = os.listdir("./demo/txt/gt_true/")
+    # sequences_gt = os.listdir("./demo/txt/gt_true_air_co_pred/")
+    
+    # sequences_gt.remove('.ipynb_checkpoints')
     sequences_gt.sort()
 
     out_AAS = 0
@@ -202,8 +206,8 @@ if __name__ == "__main__":
             continue
         result_path_A = args.sequences_result + sequences_result[i]
         result_path_B = args.sequences_result + sequences_result[i+1]
-        gt_path_A = "./demo/eval/test/" + sequences_result[i].split(".")[0] + ".txt"
-        gt_path_B = "./demo/eval/test/" + sequences_result[i+1].split(".")[0] + ".txt"
+        gt_path_A = "./demo/txt/gt_true/" + sequences_result[i].split(".")[0] + ".txt"
+        gt_path_B = "./demo/txt/gt_true/" + sequences_result[i+1].split(".")[0] + ".txt"
 
         frame_objects = read_result(result_path_A, result_path_B)
         gt_targets_A = read_gt(gt_path_A, 1)

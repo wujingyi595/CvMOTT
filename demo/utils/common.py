@@ -7,7 +7,7 @@ import numpy as np
 import cv2
 import xml.etree.ElementTree as ET
 import torch
-from matching_pure import matching, calculate_cent_corner_pst
+from utils.matching_pure import matching, calculate_cent_corner_pst
 
 
 def all_nms(dets, thresh):

@@ -27,23 +27,22 @@ from utils.supplement import not_matched_supplement, low_confidence_target_refre
 
 def main():
     parser = ArgumentParser()
-    # parser.add_argument('--config', default='./configs/mot/bytetrack/bytetrack_autoassign_full_mdmt-private-half.py',
-    #                     help='config file')
-    parser.add_argument('--config', default='./configs/mot/bytetrack/one_carafe_bytetrack_full_mdmt.py', help='config file')
-    
-    parser.add_argument('--input', default='F:/A_Master_Menu/_A_dataset/MCMOT-new/MDMT/1/',
+    # parser.add_argument('--config', default='./configs/mot/bytetrack/bytetrack_autoassign_full_mdmt-private-half.py',help='config file')
+    # parser.add_argument('--config', default='./configs/mot/bytetrack/one_carafe_bytetrack_full_mdmt.py', help='config file')
+    parser.add_argument('--config', default='/home/lab118/pycharm/wjy/mdmt/configs/mot/bytetrack/deform_bytetrack_full_mdmt.py',help='config file')
+    parser.add_argument('--input', default='../mydev/home/wjy/MDMT/test/1/',
                         help='input video file or folder')
      
-    parser.add_argument('--xml_dir', default='F:/A_Master_Menu/_A_dataset/MCMOT-new/new_xml/',
+    parser.add_argument('--xml_dir', default='../mydev/home/wjy/MDMT/new_xml/',
                         help='input xml file of the groundtruth')
 
-    parser.add_argument('--result_dir', default='./json_resultfiles2/supplement_supplement', help='result_dir name, no "/" in the end')
-    parser.add_argument('--method', default='NMS-one_carafe_bytetrack_full_mdmt', help='the output directory name used in result_dir')
+    parser.add_argument('--result_dir', default='../mydev/home/wjy/mdmt_result/MDMT/json_resultfiles/', help='result_dir name, no "/" in the end')
+    parser.add_argument('--method', default='0204_CvMOTT_ds_deform_bytetrack_mdmt', help='the output directory name used in result_dir')
 
     parser.add_argument(
-        '--output', default='./workdirs/map26.mp4', help='output video file (mp4 format) or folder')
+        '--output', default='../mydev/home/wjy/mdmt_result/MDMT/workdirs/', help='output video file (mp4 format) or folder')
     parser.add_argument(
-        '--output2', default='./workdirs/map26B.mp4', help='output video file (mp4 format) or folder')
+        '--output2', default='../mydev/home/wjy/mdmt_result/MDMT/workdirs/', help='output video file (mp4 format) or folder')
     parser.add_argument('--checkpoint', help='checkpoint file, can be initialized in config files')  # , default="../workdirs/autoassign_epoch_60.pth"
     parser.add_argument(
         '--score-thr',
@@ -97,7 +96,7 @@ def main():
             if args.output.endswith('.mp4'):
                 OUT_VIDEO = True
                 out_dir = tempfile.TemporaryDirectory()
-                out_path = out_dir.name
+                out_path = args.output
                 _out = args.output.rsplit(os.sep, 1)
                 if len(_out) > 1:
                     os.makedirs(_out[0], exist_ok=True)
@@ -237,11 +236,11 @@ def main():
                 # '''
                 if args.output is not None:
                     if IN_VIDEO or OUT_VIDEO:
-                        out_file = osp.join(out_path, f'{i:06d}.jpg')
-                        out_file2 = osp.join(out_path2, f'{i:06d}.jpg')
+                        out_file = osp.join(out_path + str(args.method)  +"/" + str(dirrr), f'{i:06d}.jpg')
+                        out_file2 = osp.join(out_path + str(args.method)  +"/" + str(dir2), f'{i:06d}.jpg')
                     else:
-                        out_file = osp.join(out_path, img.rsplit(os.sep, 1)[-1])
-                        out_file2 = osp.join(out_path2, img.rsplit(os.sep, 1)[-1])
+                        out_file = osp.join(out_path +"/" + str(args.method) , img.rsplit(os.sep, 1)[-1])
+                        out_file2 = osp.join(out_path2+"/" + str(args.method), img.rsplit(os.sep, 1)[-1])
                 else:
                     out_file = None
                 model.show_result(
@@ -290,7 +289,7 @@ def main():
             resulttt.astype(np.float32)
             resulttt = resulttt / 2
             resulttt[0:rightImage.shape[0], 0:rightImage.shape[1]] += rightImage / 2
-            cv2.imwrite("./matchingimages/matching{}-1.jpg".format(i), resulttt)
+            cv2.imwrite("/home/lab118/pycharm/wjy/mydev/home/wjy/mdmt_result/MDMT/matchingimages/{}/{}/matching1-{}.jpg".format(args.method, dirrr, i), resulttt)
 
             # '''
             # 进行ID更改，将能匹配的新目标赋予同ID(选取旧ID作为关联ID)
@@ -318,7 +317,7 @@ def main():
             resulttt.astype(np.float32)
             resulttt = resulttt / 2
             resulttt[0:rightImage.shape[0], 0:rightImage.shape[1]] += rightImage / 2
-            cv2.imwrite("./matchingimages/matching{}-2.jpg".format(i), resulttt)
+            cv2.imwrite("/home/lab118/pycharm/wjy/mydev/home/wjy/mdmt_result/MDMT/matchingimages/{}/{}/matching2-{}.jpg".format(args.method, dirrr, i), resulttt)
 
             # 进行ID更改，将能匹配的新目标赋予同ID(选取旧ID作为关联ID)
             track_bboxes, track_bboxes2, matched_ids, flag, coID_confirme = \
@@ -430,7 +429,24 @@ def main():
             ids2 = torch.tensor(track_bboxes2[:, 0], dtype=torch.long)
             labels2 = torch.zeros_like(torch.tensor(track_bboxes2[:, 0]))
             # labels2 = torch.zeros_like(torch.tensor(track_bboxes2[:, 0]))
-            #####################################################################
+
+            #####################################################################   绘制边界框
+            for bbox, id in zip(bboxes1.numpy(), ids1.numpy()):
+                x1, y1, x2, y2 = bbox
+                # 在图像上绘制边界框
+                cv2.rectangle(image1, (x1, y1), (x2, y2), (0, 255, 0), 2)
+                # 在图像上绘制标签
+                cv2.putText(image1, str(id.item()), (x1, y1 - 5), cv2.FONT_HERSHEY_SIMPLEX, 0.7, (0, 0, 255), 2)
+            for bbox, id in zip(bboxes2.numpy(), ids2.numpy()):
+                x1, y1, x2, y2 = bbox
+                # 在图像上绘制边界框
+                cv2.rectangle(image2, (x1, y1), (x2, y2), (0, 255, 0), 2)
+                # 在图像上绘制标签
+                cv2.putText(image2, str(id.item()), (x1, y1 - 5), cv2.FONT_HERSHEY_SIMPLEX, 0.7, (0, 0, 255), 2)
+            os.makedirs('/home/lab118/pycharm/wjy/mydev/home/wjy/mdmt_result/MDMT/imagetrackbox/' + str(args.method) +"/"+ str(dirrr), exist_ok=True)
+            cv2.imwrite("/home/lab118/pycharm/wjy/mydev/home/wjy/mdmt_result/MDMT/imagetrackbox/{}/{}/boxesA2-{}.jpg".format(args.method, dirrr, i), image1)
+            cv2.imwrite("/home/lab118/pycharm/wjy/mydev/home/wjy/mdmt_result/MDMT/imagetrackbox/{}/{}/boxesB2-{}.jpg".format(args.method, dirrr, i), image2)
+
 
             result_dict["frame={}".format(i)] = track_bboxes[:, 0:5].tolist()
             result_dict2["frame={}".format(i)] = track_bboxes2[:, 0:5].tolist()
@@ -446,11 +462,11 @@ def main():
             # '''
             if args.output is not None:
                 if IN_VIDEO or OUT_VIDEO:
-                    out_file = osp.join(out_path, f'{i:06d}.jpg')
-                    out_file2 = osp.join(out_path2, f'{i:06d}.jpg')
+                    out_file = osp.join(out_path + str(args.method)  +"/" + str(dirrr), f'{i:06d}.jpg')
+                    out_file2 = osp.join(out_path + str(args.method)  +"/" + str(dir2), f'{i:06d}.jpg')
                 else:
-                    out_file = osp.join(out_path, img.rsplit(os.sep, 1)[-1])
-                    out_file2 = osp.join(out_path2, img.rsplit(os.sep, 1)[-1])
+                    out_file = osp.join(out_path +"/" + str(args.method) , img.rsplit(os.sep, 1)[-1])
+                    out_file2 = osp.join(out_path2+"/" + str(args.method), img.rsplit(os.sep, 1)[-1])
             else:
                 out_file = None
             model.show_result(
@@ -500,9 +516,9 @@ def main():
         # '''
         if args.output and OUT_VIDEO:
             print(f'making the output video at {args.output} with a FPS of {fps}')
-            mmcv.frames2video(out_path, args.output, fps=fps, fourcc='mp4v')
-            mmcv.frames2video(out_path2, args.output2, fps=fps, fourcc='mp4v')
-            out_dir.cleanup()
+            mmcv.frames2video(out_path + "/" + args.method + "/"+ str(dirrr), outputname, fps=fps, fourcc='mp4v')
+            mmcv.frames2video(out_path +  "/" + args.method + "/"+ str(dir2), output2name, fps=fps, fourcc='mp4v')
+            # out_dir.cleanup()
         # '''
     time_end_all = time.time()
     with open("{0}/time.txt".format(json_dir), "a") as f3:
