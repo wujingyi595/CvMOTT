@@ -19,14 +19,49 @@ import numpy as np
 import json
 import time
 from utils.matching_pure import matching, calculate_cent_corner_pst
-from utils.common import read_xml_r, all_nms, get_matched_ids_frame1, get_matched_ids, A_same_target_refresh_same_ID, B_same_target_refresh_same_ID, same_target_refresh_same_ID
+from utils.common import read_xml_r, all_nms, get_matched_ids_frame1, get_matched_ids, A_same_target_refresh_same_ID,\
+ B_same_target_refresh_same_ID, same_target_refresh_same_ID, get_matched_trackboxes, get_chosed_track
 from utils.trans_matrix import supp_compute_transf_matrix as compute_transf_matrix
 from utils.supplement import not_matched_supplement, low_confidence_target_refresh_same_ID
 
+# 初始化基本信任分配 用于D-S
+def initialize_mass_function(confidence):
+    return {
+        'target': confidence,
+        'not_target': 1 - confidence,
+        'uncertain': 0.0  # 如果有不确定性，可以适当调整
+    }
 
+
+# 融合两个信任分配
+def combine_mass_functions(m1, m2):
+    keys = m1.keys()
+    combined_m = {}
+    conflict = 0
+    for key in keys:
+        combined_m[key] = sum(m1[k1] * m2[k2] for k1 in keys for k2 in keys if k1 == k2 and k1 == key)
+    total_mass = sum(combined_m.values())
+    if total_mass < 1:  # 如果存在冲突
+        conflict = 1 - total_mass
+    for key in keys:
+        if total_mass > 0:
+            combined_m[key] /= total_mass  # 重新归一化以考虑冲突
+    return combined_m, conflict
+
+def delet_same_id(ids1_list, ids2_list):
+    new_ids1=[]
+    new_ids2=[]
+    for ss in range(ids1_list.shape[0]):
+        if (ids1_list[ss] not in ids2_list):
+            new_ids1.append(ids1_list[ss])
+    for kop in range(ids2_list.shape[0]):
+        if (ids2_list[kop] not in ids1_list):
+            new_ids2.append(ids2_list[kop])
+    return np.array(new_ids1), np.array(new_ids2)
 
 def main():
     parser = ArgumentParser()
+    parser.add_argument('--DS', default=True, help='fusion strategy')
     # parser.add_argument('--config', default='./configs/mot/bytetrack/bytetrack_autoassign_full_mdmt-private-half.py',help='config file')
     # parser.add_argument('--config', default='./configs/mot/bytetrack/one_carafe_bytetrack_full_mdmt.py', help='config file')
     parser.add_argument('--config', default='/home/lab118/pycharm/wjy/mdmt/configs/mot/bytetrack/deform_bytetrack_full_mdmt.py',help='config file')
@@ -37,7 +72,7 @@ def main():
                         help='input xml file of the groundtruth')
 
     parser.add_argument('--result_dir', default='../mydev/home/wjy/mdmt_result/MDMT/json_resultfiles/', help='result_dir name, no "/" in the end')
-    parser.add_argument('--method', default='0204_CvMOTT_ds_deform_bytetrack_mdmt', help='the output directory name used in result_dir')
+    parser.add_argument('--method', default='0205_CvMOTT_+ds_deform_bytetrack_mdmt', help='the output directory name used in result_dir')
 
     parser.add_argument(
         '--output', default='../mydev/home/wjy/mdmt_result/MDMT/workdirs/', help='output video file (mp4 format) or folder')
@@ -75,6 +110,7 @@ def main():
             continue
         if "-1" not in dirrr and "-2" not in dirrr:
             continue
+        os.makedirs('../mydev/home/wjy/mdmt_result/MDMT/matchingimages/' + str(args.method) + "/"+ str(dirrr), exist_ok=True)
         # loopp += 1
         # if loopp < 4:
         #     continue
@@ -104,6 +140,7 @@ def main():
                 OUT_VIDEO = False
                 out_path = args.output
                 os.makedirs(out_path, exist_ok=True)
+            outputname = args.output + "/" + args.method + "/" + dirrr + 'A.mp4'
         if args.output2 is not None:
             if args.output2.endswith('.mp4'):
                 OUT_VIDEO = True
@@ -116,6 +153,7 @@ def main():
                 OUT_VIDEO = False
                 out_path2 = args.output2
                 os.makedirs(out_path2, exist_ok=True)
+            outputname = args.output + "/" + args.method + "/" + dirrr + 'A.mp4'
 
 
         fps = args.fps
@@ -196,6 +234,87 @@ def main():
             # # print("2", track_bboxes)
             # track_bboxes2 = all_nms(track_bboxes2, thresh)
             # #############NMS##########################NMS##########################NMS##########
+
+##########################################################DS################################################################################################
+
+
+            image11 = image1.copy()
+            image22 = image2.copy()
+            track_bboxes111 = track_bboxes.copy()
+            track_bboxes222 = track_bboxes2.copy()
+            threshold = 0.2
+            # os.makedirs('./imagetrackbox/' + str(dirrr), exist_ok=True)
+            boxes1 = torch.tensor(track_bboxes[:, 1:5], dtype=torch.long)
+            boxes2 = torch.tensor(track_bboxes2[:, 1:5], dtype=torch.long)
+            ids1_list = track_bboxes[:, 0]
+            ids2_list = track_bboxes2[:, 0]
+            new_ids1, new_ids2 = delet_same_id(ids1_list, ids2_list)
+            if args.DS == True:
+                for ss in range(track_bboxes.shape[0]):
+                    for kop in range(track_bboxes2.shape[0]):
+                        if track_bboxes[ss,0] == track_bboxes2[kop, 0]:
+                            m1 = initialize_mass_function(track_bboxes[ss, -1])
+                            m2 = initialize_mass_function(track_bboxes2[kop, -1])
+                            combined_m, conflict = combine_mass_functions(m1, m2)
+                            if (combined_m['target'] > threshold):
+                                track_bboxes[ss, -1] = combined_m['target']
+                                track_bboxes2[kop, -1] = combined_m['target']
+                                # x1, y1, x2, y2 = boxes1[ss].numpy()
+                                # cv2.rectangle(image11, (x1, y1), (x2, y2), (0, 255, 0), 2)
+                                # cv2.putText(image11, str(combined_m['target'])[0:6], (x1, y1 - 5), cv2.FONT_HERSHEY_SIMPLEX, 0.7,
+                                #             (255, 0, 0), 2)
+                               
+                                
+                                # x1, y1, x2, y2 = boxes2[kop].numpy()
+                                # cv2.rectangle(image22, (x1, y1), (x2, y2), (0, 255, 0), 2)
+                                # cv2.putText(image22, str(combined_m['target'])[0:6], (x1, y1 - 5), cv2.FONT_HERSHEY_SIMPLEX, 0.7,
+                                #             (255, 0, 0), 2)
+
+            for ss in range(track_bboxes.shape[0]):
+                    x1, y1, x2, y2 = boxes1[ss].numpy()
+                    cv2.rectangle(image11, (x1, y1), (x2, y2), (0, 255, 0), 2)
+                    cv2.putText(image11, str(track_bboxes[ss, -1])[0:6], (x1, y1 - 5), cv2.FONT_HERSHEY_SIMPLEX, 0.7, (255, 0, 0), 2)
+            for kop in range(track_bboxes2.shape[0]):
+                    x1, y1, x2, y2 =  boxes2[kop].numpy()
+                    cv2.rectangle(image22, (x1, y1), (x2, y2), (0, 255, 0), 2)
+                    cv2.putText(image22, str(track_bboxes2[kop, -1])[0:6], (x1, y1 - 5), cv2.FONT_HERSHEY_SIMPLEX, 0.7, (255, 0, 0), 2)
+
+            #####################################################################
+            bboxes11 = torch.tensor(track_bboxes111[:, 1:5], dtype=torch.long)
+            conf1 = track_bboxes111[:, -1]
+            image111 = image1.copy()
+
+            for bbox, conf in zip(bboxes11.numpy(), conf1):
+                x1, y1, x2, y2 = bbox[0:4]
+                if (conf > threshold):
+                    # print("111")
+                    cv2.rectangle(image111, (x1, y1), (x2, y2), (0, 255, 0), 2)
+                    cv2.putText(image111, str(conf)[0:6], (x1, y1 - 5), cv2.FONT_HERSHEY_SIMPLEX, 0.7, (255, 0, 0), 2)
+
+            concatenated_image1 = cv2.hconcat([image111, image11])
+            os.makedirs('../mydev/home/wjy/mdmt_result/MDMT/ds_conf_improvement/'+ str(args.method) +"/" + str(dirrr), exist_ok=True)
+
+            cv2.imwrite("../mydev/home/wjy/mdmt_result/MDMT/ds_conf_improvement/{}/{}/A-{}.jpg".format(args.method, dirrr, i), concatenated_image1)
+            # cv2.imwrite("./imagetrackbox/{}/boxesA1-{}.jpg".format(dirrr, i), image111)
+            # cv2.imwrite("./imagetrackbox/{}/boxesA2-{}.jpg".format(dirrr, i), image11)
+
+            bboxes22 = torch.tensor(track_bboxes222[:, 1:5], dtype=torch.long)
+            conf2 = track_bboxes222[:, -1]
+            image222 = image2.copy()
+
+            for bbox, conf in zip(bboxes22.numpy(), conf2):
+                x1, y1, x2, y2 = bbox
+                if (conf > threshold):
+                    cv2.rectangle(image222, (x1, y1), (x2, y2), (0, 255, 0), 2)
+                    cv2.putText(image222, str(conf)[0:6], (x1, y1 - 5), cv2.FONT_HERSHEY_SIMPLEX, 0.7, (255, 0, 0), 2)
+            concatenated_image1 = cv2.hconcat([image222, image22])
+            os.makedirs('../mydev/home/wjy/mdmt_result/MDMT/ds_conf_improvement/'+ str(args.method) +"/" + str(dirrr), exist_ok=True)
+            cv2.imwrite("../mydev/home/wjy/mdmt_result/MDMT/ds_conf_improvement/{}/{}/B-{}.jpg".format(args.method, dirrr, i), concatenated_image1)
+
+
+            track_bboxes, track_bboxes2 = get_chosed_track(track_bboxes, track_bboxes2, 0.2)
+
+##########################################################################################################################################################
 
             result_dict["frame={}".format(i)] = track_bboxes[:, 0:5].tolist()
             result_dict2["frame={}".format(i)] = track_bboxes2[:, 0:5].tolist()
@@ -412,6 +531,8 @@ def main():
             # print("2", track_bboxes)
             track_bboxes2 = all_nms(track_bboxes2, thresh)
             #############NMS##########################NMS##########################NMS##########
+
+
 
             # 更新result
             result['track_bboxes'][0] = track_bboxes

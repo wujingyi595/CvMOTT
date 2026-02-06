@@ -241,7 +241,35 @@ def get_matched_ids(track_bboxes, track_bboxes2, cent_allclass, cent_allclass2, 
     pts_dst = np.array(pts_dst)
     return matched_ids, pts_src, pts_dst, A_new_ID, A_pts, A_pts_corner, B_new_ID, B_pts, B_pts_corner, A_old_not_matched_ids, A_old_not_matched_pts, A_old_not_matched_pts_corner, B_old_not_matched_ids, B_old_not_matched_pts, B_old_not_matched_pts_corner
 
+def get_matched_trackboxes(track_bboxes,track_bboxes2):
+    track_boxes=[]
+    track_boxes2=[]
 
+    if len(track_bboxes)==0:
+        pass
+    else:
+        for ii,xy in enumerate(track_bboxes):
+            for jj,yz in enumerate(track_bboxes2):
+                if xy[0]==yz[0]:
+                    track_boxes.append(track_bboxes[ii])
+                    track_boxes2.append(track_bboxes2[jj])
+    return track_boxes,track_boxes2
+
+def get_chosed_track(track_bboxes,track_bboxes2,threshold):
+    track_boxes=[]
+    track_boxes2=[]
+    if len(track_bboxes)==0:
+        pass
+    else:
+        for ii,xy in enumerate(track_bboxes):
+            if xy[-1]>=threshold:
+                track_boxes.append(xy)
+        for jj,yz in enumerate(track_bboxes2):
+            if yz[-1]>=threshold:
+                track_boxes2.append(yz)
+    track_boxes= np.array(track_boxes)
+    track_boxes2= np.array(track_boxes2)
+    return track_boxes,track_boxes2
 
 def A_same_target_refresh_same_ID(A_new_ID_func, A_pts_func, A_pts_corner_func, f1_func, cent_allclass2_func,
                                   track_bboxes_func, track_bboxes2_func, matched_ids_func, det_bboxes, det_bboxes2,
